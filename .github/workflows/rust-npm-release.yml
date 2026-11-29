@@ -8,7 +8,12 @@
 # help, the version, an unknown argument) and hands everything else back to
 # bin/cli.js, so nothing changes for users.
 #
-# It does not publish. Releases still go through semantic-release.yml.
+# It does not publish. A release is semantic-release.yml: it calls this
+# workflow with the version semantic-release decided, so a release is built,
+# proven and install-tested by exactly what a pull request runs here, and then
+# publishes the packed result (artifact `npm-dist`) in a job of its own. That
+# job has to be in semantic-release.yml: npm's trusted publisher names the
+# workflow a release starts from.
 #
 # The pipeline lives in https://github.com/snomiao/rustify.
 
@@ -40,6 +45,26 @@ on:
         description: "Version to build, without a leading v (default: the version in rs/Cargo.toml)"
         required: false
         type: string
+  # semantic-release.yml's build.
+  workflow_call:
+    inputs:
+      version:
+        description: "Version to build, without a leading v (default: the version in rs/Cargo.toml)"
+        required: false
+        type: string
+      npm_tag:
+        description: "npm dist-tag the release is packed for"
+        required: false
+        default: latest
+        type: string
+      # rustify's template has this switch. Here it switches nothing: no job
+      # of this file publishes, whatever it says. The caller's own publish
+      # job does (see above).
+      publish:
+        description: "Unused: this workflow never publishes; semantic-release.yml's publish job does"
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   build:
@@ -48,6 +73,7 @@ jobs:
       manifest: rs/Cargo.toml
       bins: bunto
       version: ${{ inputs.version }}
+      npm-tag: ${{ inputs.npm_tag || 'latest' }}
       # bin/cli.js is a build product (bin/ is not in git). --ignore-scripts
       # skips `prepare` (husky), which the build does not need.
       js-build: bun install --frozen-lockfile --ignore-scripts && bun run build
